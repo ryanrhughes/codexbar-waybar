@@ -1,4 +1,10 @@
-flatten | [.[] | select(.provider != "cli")] |
+flatten |
+  [.[] | select(.provider != "cli")] as $all_providers |
+  ($all_providers | map(select((.usage != null) or (.credits != null)))) as $usable_providers |
+  ((env.CODEXBAR_WAYBAR_SHOW_ERRORS // "auto") | ascii_downcase) as $show_errors |
+  (if ($show_errors == "1" or $show_errors == "true" or $show_errors == "yes" or $show_errors == "on" or $show_errors == "always") then $all_providers
+   elif ($usable_providers | length) > 0 then $usable_providers
+   else $all_providers end) |
 
   def esc: tostring | @html;
 
@@ -35,20 +41,69 @@ flatten | [.[] | select(.provider != "cli")] |
     end;
 
   def provider_icon:
-    if .provider == "codex" then "󰊠"
-    elif .provider == "claude" then "✻"
-    else "•"
+    if .provider == "claude" then "✻"
+    else ""
     end;
 
   def provider_name:
     if .provider == "codex" then "Codex"
     elif .provider == "claude" then "Claude"
+    elif .provider == "cursor" then "Cursor"
+    elif .provider == "opencode" then "OpenCode"
+    elif .provider == "opencodego" then "OpenCode Go"
+    elif .provider == "alibaba" then "Alibaba"
+    elif .provider == "factory" then "Factory"
+    elif .provider == "gemini" then "Gemini"
+    elif .provider == "antigravity" then "Antigravity"
+    elif .provider == "copilot" then "Copilot"
+    elif .provider == "zai" then "z.ai"
+    elif .provider == "minimax" then "MiniMax"
+    elif .provider == "kimi" then "Kimi"
+    elif .provider == "kilo" then "Kilo"
+    elif .provider == "kiro" then "Kiro"
+    elif .provider == "vertexai" then "Vertex AI"
+    elif .provider == "augment" then "Augment"
+    elif .provider == "jetbrains" then "JetBrains"
+    elif .provider == "kimik2" then "Kimi K2"
+    elif .provider == "amp" then "Amp"
+    elif .provider == "ollama" then "Ollama"
+    elif .provider == "synthetic" then "Synthetic"
+    elif .provider == "warp" then "Warp"
+    elif .provider == "openrouter" then "OpenRouter"
+    elif .provider == "perplexity" then "Perplexity"
+    elif .provider == "abacus" then "Abacus"
+    elif .provider == "mistral" then "Mistral"
     else ((.provider[:1] | ascii_upcase) + .provider[1:])
     end;
 
   def plabel:
     if .provider == "codex" then "Cx"
     elif .provider == "claude" then "Cl"
+    elif .provider == "cursor" then "Cu"
+    elif .provider == "opencode" then "Oc"
+    elif .provider == "opencodego" then "Og"
+    elif .provider == "alibaba" then "Al"
+    elif .provider == "factory" then "Fa"
+    elif .provider == "gemini" then "Ge"
+    elif .provider == "antigravity" then "Ag"
+    elif .provider == "copilot" then "Co"
+    elif .provider == "zai" then "Za"
+    elif .provider == "minimax" then "Mm"
+    elif .provider == "kimi" then "Ki"
+    elif .provider == "kilo" then "Kl"
+    elif .provider == "kiro" then "Kr"
+    elif .provider == "vertexai" then "Va"
+    elif .provider == "augment" then "Au"
+    elif .provider == "jetbrains" then "Jb"
+    elif .provider == "kimik2" then "K2"
+    elif .provider == "amp" then "Am"
+    elif .provider == "ollama" then "Ol"
+    elif .provider == "synthetic" then "Sy"
+    elif .provider == "warp" then "Wa"
+    elif .provider == "openrouter" then "Or"
+    elif .provider == "perplexity" then "Px"
+    elif .provider == "abacus" then "Ab"
+    elif .provider == "mistral" then "Ms"
     else (.provider[:2])
     end;
 
@@ -146,7 +201,7 @@ flatten | [.[] | select(.provider != "cli")] |
       (if $p.email != "" then ($p.email | esc) else empty end),
       (if $p.plan != "" then ($p.plan | esc) else empty end)
     ] | join(" · ")) as $meta |
-    ("<span size=\"large\" foreground=\"" + $accent + "\"><b>" + $icon + " " + ($name | esc) + "</b></span>" +
+    ("<span size=\"large\" foreground=\"" + $accent + "\"><b>" + (if $icon != "" then $icon + " " else "" end) + ($name | esc) + "</b></span>" +
       (if $meta != "" then "  <span foreground=\"#565f89\">" + $meta + "</span>" else "" end)) as $header |
     if $p.has_error then
       $header + "\n<span foreground=\"#f7768e\"><b>⚠ " + ($p.error_msg | esc) + "</b></span>"
@@ -183,6 +238,7 @@ flatten | [.[] | select(.provider != "cli")] |
   ($providers | map(
     if .has_error then "\(.label):?"
     elif .best_left != null then "\(.label):\(.best_left)%"
+    elif .credits != null then "\(.label):\(.credits)"
     else empty end
   ) | join(" / ")) as $display |
 
@@ -192,4 +248,4 @@ flatten | [.[] | select(.provider != "cli")] |
 
   ($providers | map(provider_block) | join("\n\n" + separator + "\n\n")) as $tooltip |
 
-  { text: ("󰊠 " + $display), tooltip: $tooltip, class: $class }
+  { text: $display, tooltip: $tooltip, class: $class }

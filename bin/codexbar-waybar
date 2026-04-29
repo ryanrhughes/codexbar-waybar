@@ -9,8 +9,9 @@ export PATH
 
 CODEXBAR_BIN="${CODEXBAR_BIN:-codexbar}"
 SOURCE="${CODEXBAR_WAYBAR_SOURCE:-cli}"
-PROVIDER="${CODEXBAR_WAYBAR_PROVIDER:-both}"
+PROVIDER="${CODEXBAR_WAYBAR_PROVIDER:-all}"
 FILTER="${CODEXBAR_WAYBAR_FILTER:-/usr/share/codexbar-waybar/waybar-tooltip.jq}"
+EXTRA_ARGS="${CODEXBAR_WAYBAR_EXTRA_ARGS:-}"
 CACHE_MAX_AGE="${CODEXBAR_WAYBAR_CACHE_MAX_AGE:-1800}"
 CACHE_DIR="${CODEXBAR_WAYBAR_CACHE_DIR:-${XDG_RUNTIME_DIR:-/tmp}}"
 CACHE_FILE="$CACHE_DIR/codexbar-waybar-cache-${UID:-$(id -u)}.json"
@@ -50,7 +51,31 @@ if ! command -v "$CODEXBAR_BIN" >/dev/null 2>&1; then
   exit 0
 fi
 
-json=$("$CODEXBAR_BIN" usage --source "$SOURCE" --provider "$PROVIDER" --format json 2>/dev/null || true)
+args=(usage --source "$SOURCE" --provider "$PROVIDER" --format json)
+
+if [[ -n "${CODEXBAR_WAYBAR_ACCOUNT:-}" ]]; then
+  args+=(--account "$CODEXBAR_WAYBAR_ACCOUNT")
+fi
+if [[ -n "${CODEXBAR_WAYBAR_ACCOUNT_INDEX:-}" ]]; then
+  args+=(--account-index "$CODEXBAR_WAYBAR_ACCOUNT_INDEX")
+fi
+if [[ "${CODEXBAR_WAYBAR_ALL_ACCOUNTS:-}" =~ ^(1|true|yes|on)$ ]]; then
+  args+=(--all-accounts)
+fi
+if [[ "${CODEXBAR_WAYBAR_NO_CREDITS:-}" =~ ^(1|true|yes|on)$ ]]; then
+  args+=(--no-credits)
+fi
+if [[ -n "${CODEXBAR_WAYBAR_WEB_TIMEOUT:-}" ]]; then
+  args+=(--web-timeout "$CODEXBAR_WAYBAR_WEB_TIMEOUT")
+fi
+if [[ -n "$EXTRA_ARGS" ]]; then
+  # Simple whitespace split for advanced CodexBar flags, e.g.
+  # CODEXBAR_WAYBAR_EXTRA_ARGS="--no-credits --web-timeout 10"
+  read -r -a extra_args <<< "$EXTRA_ARGS"
+  args+=("${extra_args[@]}")
+fi
+
+json=$("$CODEXBAR_BIN" "${args[@]}" 2>/dev/null || true)
 
 if [[ -z "$json" || "$json" == "[]" ]]; then
   emit_error "no data"

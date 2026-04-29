@@ -108,10 +108,17 @@ The module reads these environment variables:
 | --- | --- | --- |
 | `CODEXBAR_BIN` | `codexbar` | CodexBar executable |
 | `CODEXBAR_WAYBAR_SOURCE` | `cli` | CodexBar source passed to `codexbar usage` |
-| `CODEXBAR_WAYBAR_PROVIDER` | `both` | CodexBar provider passed to `codexbar usage` |
+| `CODEXBAR_WAYBAR_PROVIDER` | `all` | CodexBar provider passed to `codexbar usage`; use `both` for Codex + Claude only |
+| `CODEXBAR_WAYBAR_ACCOUNT` | unset | Passed as `--account` |
+| `CODEXBAR_WAYBAR_ACCOUNT_INDEX` | unset | Passed as `--account-index` |
+| `CODEXBAR_WAYBAR_ALL_ACCOUNTS` | unset | When true, passes `--all-accounts` |
+| `CODEXBAR_WAYBAR_NO_CREDITS` | unset | When true, passes `--no-credits` |
+| `CODEXBAR_WAYBAR_WEB_TIMEOUT` | unset | Passed as `--web-timeout` |
+| `CODEXBAR_WAYBAR_EXTRA_ARGS` | unset | Extra whitespace-split args appended to `codexbar usage` |
+| `CODEXBAR_WAYBAR_SHOW_ERRORS` | `auto` | `auto` hides unsupported-provider noise when any provider has data; `always` shows all provider errors |
 | `CODEXBAR_WAYBAR_CACHE_MAX_AGE` | `1800` | Cache TTL in seconds |
 | `CODEXBAR_WAYBAR_FILTER` | `/usr/share/codexbar-waybar/waybar-tooltip.jq` | jq tooltip renderer |
-| `CODEXBAR_WAYBAR_PATH` | common user/Homebrew/system paths | PATH used by the module |
+| `CODEXBAR_WAYBAR_PATH` | common user/system paths | PATH used by the module |
 
 ## Waybar snippet
 
