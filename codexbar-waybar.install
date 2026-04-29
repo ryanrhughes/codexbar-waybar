@@ -3,6 +3,8 @@ post_install() {
 
 codexbar-waybar installed.
 
+This package includes the upstream CodexBar CLI as /usr/bin/codexbar.
+
 To add it to your Waybar config:
   codexbar-waybar-install
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PATH="${CODEXBAR_WAYBAR_PATH:-$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH}"
+PATH="${CODEXBAR_WAYBAR_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH}"
 export PATH
 
 cmd='codexbar usage --source "${CODEXBAR_WAYBAR_SOURCE:-cli}" --provider "${CODEXBAR_WAYBAR_PROVIDER:-both}" --no-color; printf "\nPress Enter to close..."; read -r _'

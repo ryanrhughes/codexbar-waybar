@@ -4,7 +4,7 @@ set -u
 # Waybar custom module for CodexBar usage.
 # Emits Waybar JSON: { text, tooltip, class }.
 
-PATH="${CODEXBAR_WAYBAR_PATH:-$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH}"
+PATH="${CODEXBAR_WAYBAR_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH}"
 export PATH
 
 CODEXBAR_BIN="${CODEXBAR_BIN:-codexbar}"

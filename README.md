@@ -13,13 +13,12 @@ It shows Codex and Claude remaining usage in the bar and renders a rich tooltip 
 ## Requirements
 
 - Arch Linux / Waybar
-- `codexbar` on `PATH`
 - `jq`
 - Python 3 for the installer/uninstaller helpers
 
-If you installed CodexBar through Linuxbrew, the module includes `/home/linuxbrew/.linuxbrew/bin` in its lookup path.
+The package bundles the upstream CodexBar Linux CLI release from <https://github.com/steipete/codexbar> and installs it as `/usr/bin/codexbar`, so a separate CodexBar or Homebrew install is not required.
 
-If you previously had a hand-written `~/.local/bin/codexbar-waybar`, remove it or ensure `/usr/bin` wins in Waybar's `PATH`; otherwise it can shadow the packaged executable.
+If you previously had a hand-written `~/.local/bin/codexbar-waybar`, remove it; otherwise it can shadow the packaged executable. If you have another `codexbar` binary you intentionally want to use, set `CODEXBAR_BIN`.
 
 ## Build the Arch package
 
@@ -28,8 +27,10 @@ cd ~/Work/codexbar-waybar
 makepkg -si
 ```
 
-The package installs:
+The package downloads CodexBar CLI from GitHub releases and installs:
 
+- `/usr/bin/codexbar`
+- `/usr/lib/codexbar-waybar/CodexBarCLI`
 - `/usr/bin/codexbar-waybar`
 - `/usr/bin/codexbar-waybar-open`
 - `/usr/bin/codexbar-waybar-install`
