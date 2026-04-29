@@ -2,7 +2,15 @@
 
 #custom-codexbar {
   min-width: 12px;
-  margin: 0 7.5px;
+}
+
+/* Omarchy right-side modules mostly use one-sided right margins. Since this
+   module is installed after group/tray-expander, avoid adding an extra left
+   margin on top of #custom-expand-icon's margin-right. The higher-specificity
+   selector also wins over older hand-edited #custom-codexbar rules. */
+.modules-right #custom-codexbar {
+  margin-left: 0;
+  margin-right: 17px;
 }
 
 #custom-codexbar.warning {
