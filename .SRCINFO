@@ -1,7 +1,7 @@
 pkgbase = codexbar-waybar
 	pkgdesc = Waybar module for CodexBar Codex and Claude usage
 	pkgver = 0.1.0
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/heyoodle/codexbar-waybar
 	install = codexbar-waybar.install
 	arch = any

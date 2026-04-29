@@ -109,6 +109,26 @@ def line_indent(text: str, pos: int) -> str:
     return re.match(r"[ \t]*", text[line_start:pos]).group(0)
 
 
+def remove_object_property(text: str, prop_start: int, value_end: int) -> str:
+    """Remove a top-level-ish JSON object property, including its comma."""
+    line_start = text.rfind("\n", 0, prop_start) + 1
+    after_value = skip_ws(text, value_end)
+
+    if after_value < len(text) and text[after_value] == ",":
+        line_end = text.find("\n", after_value + 1)
+        if line_end == -1:
+            return text[:line_start]
+        return text[:line_start] + text[line_end + 1 :]
+
+    line_end = text.find("\n", value_end)
+    if line_end == -1:
+        line_end = len(text)
+    else:
+        line_end += 1
+    new_text = text[:line_start] + text[line_end:]
+    return re.sub(r",\s*(\n\s*[}\]])", r"\1", new_text, count=1)
+
+
 def ensure_include(text: str, include_path: str) -> tuple[str, bool]:
     quoted_path = json.dumps(include_path)
     found = find_key_value(text, "include")
@@ -168,24 +188,15 @@ def remove_include(text: str, include_path: str) -> tuple[str, bool]:
             new_inner, count = re.subn(pattern, "", new_inner, count=1, flags=re.S)
             if count:
                 break
+        if not new_inner.strip():
+            return remove_object_property(text, match.start(), end + 1), True
         return text[: value_start + 1] + new_inner + text[end:], True
 
     if value_start < len(text) and text[value_start] == '"':
         end = find_string_end(text, value_start)
         if text[value_start : end + 1] != quoted_path:
             return text, False
-        # Remove the entire include line if it only contained our string include.
-        line_start = text.rfind("\n", 0, match.start()) + 1
-        line_end = text.find("\n", end)
-        if line_end == -1:
-            line_end = len(text)
-        else:
-            line_end += 1
-        line = text[line_start:line_end]
-        # Prefer removing a following comma line; otherwise trim preceding comma later.
-        new_text = text[:line_start] + text[line_end:]
-        new_text = re.sub(r",\s*(\n\s*[}\]])", r"\1", new_text, count=1)
-        return new_text, True
+        return remove_object_property(text, match.start(), end + 1), True
 
     return text, False
 

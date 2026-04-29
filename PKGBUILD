@@ -1,7 +1,7 @@
 # Maintainer: Ryan Hughes <ryan@heyoodle.com>
 pkgname=codexbar-waybar
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Waybar module for CodexBar Codex and Claude usage'
 arch=('any')
 url='https://github.com/heyoodle/codexbar-waybar'
