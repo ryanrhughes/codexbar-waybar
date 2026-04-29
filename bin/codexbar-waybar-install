@@ -14,6 +14,7 @@ import sys
 from datetime import datetime
 
 MODULE_NAME = "custom/codexbar"
+DEFAULT_AFTER_MODULE = "group/tray-expander"
 PACKAGE_SHARE = "/usr/share/codexbar-waybar"
 
 
@@ -201,7 +202,38 @@ def remove_include(text: str, include_path: str) -> tuple[str, bool]:
     return text, False
 
 
-def ensure_module(text: str, section: str) -> tuple[str, bool]:
+def remove_module_from_inner(inner: str) -> tuple[str, bool]:
+    quoted_module = json.dumps(MODULE_NAME)
+    patterns = [
+        rf'\s*{re.escape(quoted_module)}\s*,',
+        rf',\s*{re.escape(quoted_module)}\s*',
+        rf'\s*{re.escape(quoted_module)}\s*',
+    ]
+    new_inner = inner
+    for pattern in patterns:
+        new_inner, count = re.subn(pattern, "", new_inner, count=1, flags=re.S)
+        if count:
+            return new_inner, True
+    return inner, False
+
+
+def insert_module_after(inner: str, quoted_module: str, after_module: str | None, item_indent: str) -> str:
+    if after_module:
+        quoted_after = json.dumps(after_module)
+        match = re.search(rf'^[ \t]*{re.escape(quoted_after)}\s*,?', inner, flags=re.M)
+        if match:
+            line_end = inner.find("\n", match.end())
+            if line_end == -1:
+                suffix = "" if inner.rstrip().endswith(",") else ","
+                return inner.rstrip() + suffix + f'\n{item_indent}{quoted_module}'
+            return inner[: line_end + 1] + f'{item_indent}{quoted_module},\n' + inner[line_end + 1 :]
+
+    if inner.strip():
+        return f'\n{item_indent}{quoted_module},' + inner
+    return f'\n{item_indent}{quoted_module}\n'
+
+
+def ensure_module(text: str, section: str, after_module: str | None) -> tuple[str, bool]:
     quoted_module = json.dumps(MODULE_NAME)
     found = find_key_value(text, section)
 
@@ -218,16 +250,14 @@ def ensure_module(text: str, section: str) -> tuple[str, bool]:
 
     end = find_matching_bracket(text, value_start)
     inner = text[value_start + 1 : end]
-    if MODULE_NAME in inner:
-        return text, False
-
     indent = line_indent(text, match.start())
     item_indent = indent + "  "
-    if inner.strip():
-        insertion = f'\n{item_indent}{quoted_module},'
-        return text[: value_start + 1] + insertion + text[value_start + 1 :], True
-    replacement = f'[\n{item_indent}{quoted_module}\n{indent}]'
-    return text[:value_start] + replacement + text[end + 1 :], True
+
+    new_inner, _ = remove_module_from_inner(inner)
+    new_inner = insert_module_after(new_inner, quoted_module, after_module, item_indent)
+    if new_inner == inner:
+        return text, False
+    return text[: value_start + 1] + new_inner + text[end:], True
 
 
 def remove_module(text: str, section: str) -> tuple[str, bool]:
@@ -242,17 +272,7 @@ def remove_module(text: str, section: str) -> tuple[str, bool]:
     inner = text[value_start + 1 : end]
     if MODULE_NAME not in inner:
         return text, False
-    quoted_module = json.dumps(MODULE_NAME)
-    patterns = [
-        rf'\s*{re.escape(quoted_module)}\s*,',
-        rf',\s*{re.escape(quoted_module)}\s*',
-        rf'\s*{re.escape(quoted_module)}\s*',
-    ]
-    new_inner = inner
-    for pattern in patterns:
-        new_inner, count = re.subn(pattern, "", new_inner, count=1, flags=re.S)
-        if count:
-            break
+    new_inner, _ = remove_module_from_inner(inner)
     return text[: value_start + 1] + new_inner + text[end:], True
 
 
@@ -315,6 +335,7 @@ def build_parser(mode: str) -> argparse.ArgumentParser:
     parser.add_argument("--config", default="config.jsonc", help="Waybar config filename inside config dir")
     parser.add_argument("--style", default="style.css", help="Waybar CSS filename inside config dir")
     parser.add_argument("--section", default="modules-right", choices=["modules-left", "modules-center", "modules-right"], help="Waybar module section")
+    parser.add_argument("--after", default=DEFAULT_AFTER_MODULE, help="Place module after this module when present (default: group/tray-expander; use '' to prepend)")
     parser.add_argument("--share-dir", type=Path, default=default_share_dir(), help="Package share dir containing waybar/codexbar.{jsonc,css}")
     parser.add_argument("--no-css", action="store_true", help="Do not add/remove the CSS import")
     parser.add_argument("--no-reload", action="store_true", help="Do not signal Waybar to reload")
@@ -341,7 +362,7 @@ def main() -> int:
     try:
         if mode == "install":
             config_text, c1 = ensure_include(config_text, include_path)
-            config_text, c2 = ensure_module(config_text, args.section)
+            config_text, c2 = ensure_module(config_text, args.section, args.after or None)
         else:
             config_text, c1 = remove_module(config_text, args.section)
             config_text, c2 = remove_include(config_text, include_path)

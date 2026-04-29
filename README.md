@@ -32,7 +32,6 @@ The package downloads CodexBar CLI from GitHub releases and installs:
 - `/usr/bin/codexbar`
 - `/usr/lib/codexbar-waybar/CodexBarCLI`
 - `/usr/bin/codexbar-waybar`
-- `/usr/bin/codexbar-waybar-open`
 - `/usr/bin/codexbar-waybar-install`
 - `/usr/bin/codexbar-waybar-uninstall`
 - `/usr/share/codexbar-waybar/waybar/codexbar.jsonc`
@@ -50,7 +49,7 @@ codexbar-waybar-install
 The installer updates `~/.config/waybar/config.jsonc` and `~/.config/waybar/style.css` by:
 
 1. adding an `include` for `/usr/share/codexbar-waybar/waybar/codexbar.jsonc`
-2. adding `custom/codexbar` to `modules-right`
+2. adding `custom/codexbar` to `modules-right` immediately after Omarchy's `group/tray-expander` when present
 3. importing `/usr/share/codexbar-waybar/waybar/codexbar.css`
 4. reloading Waybar with `SIGUSR2`
 
@@ -68,6 +67,8 @@ Useful options:
 
 ```bash
 codexbar-waybar-install --dry-run
+codexbar-waybar-install --after group/tray-expander
+codexbar-waybar-install --after ''       # prepend if you do not want target placement
 codexbar-waybar-install --no-css
 codexbar-waybar-install --no-reload
 codexbar-waybar-install --config-dir ~/.config/waybar
@@ -124,8 +125,7 @@ The installed include defines:
     "interval": 1800,
     "format": "{}",
     "escape": false,
-    "tooltip": true,
-    "on-click": "codexbar-waybar-open"
+    "tooltip": true
   }
 }
 ```

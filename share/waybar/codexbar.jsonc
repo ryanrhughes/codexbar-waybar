@@ -5,7 +5,6 @@
     "interval": 1800,
     "format": "{}",
     "escape": false,
-    "tooltip": true,
-    "on-click": "codexbar-waybar-open"
+    "tooltip": true
   }
 }

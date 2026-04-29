@@ -2,6 +2,7 @@
 
 #custom-codexbar {
   min-width: 12px;
+  margin: 0 7.5px;
 }
 
 #custom-codexbar.warning {

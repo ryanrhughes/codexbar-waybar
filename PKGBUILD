@@ -27,7 +27,6 @@ package() {
   ln -s ../lib/codexbar-waybar/CodexBarCLI "$pkgdir/usr/bin/codexbar"
 
   install -Dm755 "$startdir/bin/codexbar-waybar" "$pkgdir/usr/bin/codexbar-waybar"
-  install -Dm755 "$startdir/bin/codexbar-waybar-open" "$pkgdir/usr/bin/codexbar-waybar-open"
   install -Dm755 "$startdir/bin/codexbar-waybar-install" "$pkgdir/usr/bin/codexbar-waybar-install"
   ln -s codexbar-waybar-install "$pkgdir/usr/bin/codexbar-waybar-uninstall"
 
