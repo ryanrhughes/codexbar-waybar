@@ -1,0 +1,11 @@
+{
+  "custom/codexbar": {
+    "exec": "codexbar-waybar",
+    "return-type": "json",
+    "interval": 1800,
+    "format": "{}",
+    "escape": false,
+    "tooltip": true,
+    "on-click": "codexbar-waybar-open"
+  }
+}

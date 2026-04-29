@@ -1,0 +1,28 @@
+/* CodexBar Waybar module */
+
+#custom-codexbar {
+  min-width: 12px;
+}
+
+#custom-codexbar.warning {
+  color: #e0af68;
+}
+
+#custom-codexbar.critical,
+#custom-codexbar.error {
+  color: #f7768e;
+}
+
+/* Waybar tooltip styling is global; keep it minimal and theme-friendly. */
+tooltip {
+  background-color: @background;
+  border: 1px solid #414868;
+  border-radius: 0;
+  padding: 10px 12px;
+}
+
+tooltip label {
+  color: @foreground;
+  font-family: 'JetBrainsMono Nerd Font';
+  font-size: 13px;
+}

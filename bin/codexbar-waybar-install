@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Install/remove CodexBar Waybar integration in a user's Waybar config."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from datetime import datetime
+
+MODULE_NAME = "custom/codexbar"
+PACKAGE_SHARE = "/usr/share/codexbar-waybar"
+
+
+def default_config_dir() -> Path:
+    return Path(os.environ.get("WAYBAR_CONFIG_DIR") or Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "waybar")
+
+
+def default_share_dir() -> Path:
+    return Path(os.environ.get("CODEXBAR_WAYBAR_SHARE_DIR", PACKAGE_SHARE))
+
+
+def skip_ws(text: str, pos: int) -> int:
+    while pos < len(text) and text[pos].isspace():
+        pos += 1
+    return pos
+
+
+def find_string_end(text: str, start: int) -> int:
+    assert text[start] == '"'
+    pos = start + 1
+    escaped = False
+    while pos < len(text):
+        ch = text[pos]
+        if escaped:
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif ch == '"':
+            return pos
+        pos += 1
+    raise ValueError("unterminated JSON string")
+
+
+def find_matching_bracket(text: str, start: int) -> int:
+    """Find matching ] for text[start] == [, ignoring strings and comments."""
+    if start >= len(text) or text[start] != "[":
+        raise ValueError("array start expected")
+
+    depth = 0
+    pos = start
+    in_string = False
+    escaped = False
+    line_comment = False
+    block_comment = False
+
+    while pos < len(text):
+        ch = text[pos]
+        nxt = text[pos + 1] if pos + 1 < len(text) else ""
+
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                pos += 1
+        elif in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        else:
+            if ch == "/" and nxt == "/":
+                line_comment = True
+                pos += 1
+            elif ch == "/" and nxt == "*":
+                block_comment = True
+                pos += 1
+            elif ch == '"':
+                in_string = True
+            elif ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    return pos
+        pos += 1
+
+    raise ValueError("unterminated array")
+
+
+def find_key_value(text: str, key: str) -> tuple[re.Match[str], int] | None:
+    match = re.search(rf'"{re.escape(key)}"\s*:', text)
+    if not match:
+        return None
+    return match, skip_ws(text, match.end())
+
+
+def line_indent(text: str, pos: int) -> str:
+    line_start = text.rfind("\n", 0, pos) + 1
+    return re.match(r"[ \t]*", text[line_start:pos]).group(0)
+
+
+def ensure_include(text: str, include_path: str) -> tuple[str, bool]:
+    quoted_path = json.dumps(include_path)
+    found = find_key_value(text, "include")
+
+    if not found:
+        insert_at = text.find("{")
+        if insert_at == -1:
+            raise ValueError("Waybar config does not look like a JSON object")
+        insertion = f'\n  "include": [{quoted_path}],'
+        return text[: insert_at + 1] + insertion + text[insert_at + 1 :], True
+
+    match, value_start = found
+    indent = line_indent(text, match.start())
+    item_indent = indent + "  "
+
+    if value_start < len(text) and text[value_start] == "[":
+        end = find_matching_bracket(text, value_start)
+        inner = text[value_start + 1 : end]
+        if include_path in inner:
+            return text, False
+        if inner.strip():
+            insertion = f'\n{item_indent}{quoted_path},'
+            return text[: value_start + 1] + insertion + text[value_start + 1 :], True
+        replacement = f'[\n{item_indent}{quoted_path}\n{indent}]'
+        return text[:value_start] + replacement + text[end + 1 :], True
+
+    if value_start < len(text) and text[value_start] == '"':
+        end = find_string_end(text, value_start)
+        existing = text[value_start : end + 1]
+        if existing == quoted_path:
+            return text, False
+        replacement = f'[\n{item_indent}{existing},\n{item_indent}{quoted_path}\n{indent}]'
+        return text[:value_start] + replacement + text[end + 1 :], True
+
+    raise ValueError("Unsupported include value; expected string or array")
+
+
+def remove_include(text: str, include_path: str) -> tuple[str, bool]:
+    found = find_key_value(text, "include")
+    if not found:
+        return text, False
+    match, value_start = found
+    quoted_path = json.dumps(include_path)
+
+    if value_start < len(text) and text[value_start] == "[":
+        end = find_matching_bracket(text, value_start)
+        inner = text[value_start + 1 : end]
+        if include_path not in inner:
+            return text, False
+        patterns = [
+            rf'\s*{re.escape(quoted_path)}\s*,',
+            rf',\s*{re.escape(quoted_path)}\s*',
+            rf'\s*{re.escape(quoted_path)}\s*',
+        ]
+        new_inner = inner
+        for pattern in patterns:
+            new_inner, count = re.subn(pattern, "", new_inner, count=1, flags=re.S)
+            if count:
+                break
+        return text[: value_start + 1] + new_inner + text[end:], True
+
+    if value_start < len(text) and text[value_start] == '"':
+        end = find_string_end(text, value_start)
+        if text[value_start : end + 1] != quoted_path:
+            return text, False
+        # Remove the entire include line if it only contained our string include.
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        line_end = text.find("\n", end)
+        if line_end == -1:
+            line_end = len(text)
+        else:
+            line_end += 1
+        line = text[line_start:line_end]
+        # Prefer removing a following comma line; otherwise trim preceding comma later.
+        new_text = text[:line_start] + text[line_end:]
+        new_text = re.sub(r",\s*(\n\s*[}\]])", r"\1", new_text, count=1)
+        return new_text, True
+
+    return text, False
+
+
+def ensure_module(text: str, section: str) -> tuple[str, bool]:
+    quoted_module = json.dumps(MODULE_NAME)
+    found = find_key_value(text, section)
+
+    if not found:
+        insert_at = text.find("{")
+        if insert_at == -1:
+            raise ValueError("Waybar config does not look like a JSON object")
+        insertion = f'\n  "{section}": [{quoted_module}],'
+        return text[: insert_at + 1] + insertion + text[insert_at + 1 :], True
+
+    match, value_start = found
+    if value_start >= len(text) or text[value_start] != "[":
+        raise ValueError(f"{section} exists but is not an array")
+
+    end = find_matching_bracket(text, value_start)
+    inner = text[value_start + 1 : end]
+    if MODULE_NAME in inner:
+        return text, False
+
+    indent = line_indent(text, match.start())
+    item_indent = indent + "  "
+    if inner.strip():
+        insertion = f'\n{item_indent}{quoted_module},'
+        return text[: value_start + 1] + insertion + text[value_start + 1 :], True
+    replacement = f'[\n{item_indent}{quoted_module}\n{indent}]'
+    return text[:value_start] + replacement + text[end + 1 :], True
+
+
+def remove_module(text: str, section: str) -> tuple[str, bool]:
+    found = find_key_value(text, section)
+    if not found:
+        return text, False
+    _, value_start = found
+    if value_start >= len(text) or text[value_start] != "[":
+        return text, False
+
+    end = find_matching_bracket(text, value_start)
+    inner = text[value_start + 1 : end]
+    if MODULE_NAME not in inner:
+        return text, False
+    quoted_module = json.dumps(MODULE_NAME)
+    patterns = [
+        rf'\s*{re.escape(quoted_module)}\s*,',
+        rf',\s*{re.escape(quoted_module)}\s*',
+        rf'\s*{re.escape(quoted_module)}\s*',
+    ]
+    new_inner = inner
+    for pattern in patterns:
+        new_inner, count = re.subn(pattern, "", new_inner, count=1, flags=re.S)
+        if count:
+            break
+    return text[: value_start + 1] + new_inner + text[end:], True
+
+
+def ensure_css_import(text: str, css_path: str) -> tuple[str, bool]:
+    import_line = f'@import "{css_path}";'
+    if css_path in text:
+        return text, False
+
+    lines = text.splitlines(keepends=True)
+    insert_at = 0
+    for idx, line in enumerate(lines):
+        if line.lstrip().startswith("@import"):
+            insert_at = idx + 1
+    lines.insert(insert_at, import_line + "\n")
+    return "".join(lines), True
+
+
+def remove_css_import(text: str, css_path: str) -> tuple[str, bool]:
+    lines = text.splitlines(keepends=True)
+    new_lines = [line for line in lines if css_path not in line]
+    return "".join(new_lines), len(new_lines) != len(lines)
+
+
+def backup(path: Path) -> None:
+    if not path.exists():
+        return
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    shutil.copy2(path, path.with_suffix(path.suffix + f".codexbar-waybar-{stamp}.bak"))
+
+
+def write_if_changed(path: Path, text: str, dry_run: bool) -> bool:
+    old = path.read_text() if path.exists() else ""
+    if old == text:
+        return False
+    if dry_run:
+        print(f"would update {path}")
+        return True
+    backup(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    print(f"updated {path}")
+    return True
+
+
+def reload_waybar() -> None:
+    try:
+        subprocess.run(["pkill", "-SIGUSR2", "waybar"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except FileNotFoundError:
+        # Busybox/minimal fallback.
+        try:
+            for pid in subprocess.check_output(["pgrep", "waybar"], text=True).split():
+                os.kill(int(pid), signal.SIGUSR2)
+        except Exception:
+            pass
+
+
+def build_parser(mode: str) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=f"{mode.capitalize()} CodexBar in Waybar config")
+    parser.add_argument("--config-dir", type=Path, default=default_config_dir(), help="Waybar config dir (default: ~/.config/waybar)")
+    parser.add_argument("--config", default="config.jsonc", help="Waybar config filename inside config dir")
+    parser.add_argument("--style", default="style.css", help="Waybar CSS filename inside config dir")
+    parser.add_argument("--section", default="modules-right", choices=["modules-left", "modules-center", "modules-right"], help="Waybar module section")
+    parser.add_argument("--share-dir", type=Path, default=default_share_dir(), help="Package share dir containing waybar/codexbar.{jsonc,css}")
+    parser.add_argument("--no-css", action="store_true", help="Do not add/remove the CSS import")
+    parser.add_argument("--no-reload", action="store_true", help="Do not signal Waybar to reload")
+    parser.add_argument("--dry-run", action="store_true", help="Print intended changes without writing")
+    return parser
+
+
+def main() -> int:
+    exe = Path(sys.argv[0]).name
+    mode = "uninstall" if "uninstall" in exe else "install"
+    args = build_parser(mode).parse_args()
+
+    config_path = args.config_dir / args.config
+    style_path = args.config_dir / args.style
+    include_path = str(args.share_dir / "waybar" / "codexbar.jsonc")
+    css_path = str(args.share_dir / "waybar" / "codexbar.css")
+
+    if not config_path.exists():
+        print(f"error: Waybar config not found: {config_path}", file=sys.stderr)
+        return 1
+
+    changed = False
+    config_text = config_path.read_text()
+    try:
+        if mode == "install":
+            config_text, c1 = ensure_include(config_text, include_path)
+            config_text, c2 = ensure_module(config_text, args.section)
+        else:
+            config_text, c1 = remove_module(config_text, args.section)
+            config_text, c2 = remove_include(config_text, include_path)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    changed |= write_if_changed(config_path, config_text, args.dry_run) if (c1 or c2) else False
+
+    if not args.no_css:
+        style_text = style_path.read_text() if style_path.exists() else ""
+        if mode == "install":
+            style_text, css_changed = ensure_css_import(style_text, css_path)
+        else:
+            style_text, css_changed = remove_css_import(style_text, css_path)
+        changed |= write_if_changed(style_path, style_text, args.dry_run) if css_changed else False
+
+    if changed and not args.no_reload and not args.dry_run:
+        reload_waybar()
+        print("reloaded waybar")
+    elif not changed:
+        print("nothing to do")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

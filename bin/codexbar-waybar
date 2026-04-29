@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -u
+
+# Waybar custom module for CodexBar usage.
+# Emits Waybar JSON: { text, tooltip, class }.
+
+PATH="${CODEXBAR_WAYBAR_PATH:-$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:$PATH}"
+export PATH
+
+CODEXBAR_BIN="${CODEXBAR_BIN:-codexbar}"
+SOURCE="${CODEXBAR_WAYBAR_SOURCE:-cli}"
+PROVIDER="${CODEXBAR_WAYBAR_PROVIDER:-both}"
+FILTER="${CODEXBAR_WAYBAR_FILTER:-/usr/share/codexbar-waybar/waybar-tooltip.jq}"
+CACHE_MAX_AGE="${CODEXBAR_WAYBAR_CACHE_MAX_AGE:-1800}"
+CACHE_DIR="${CODEXBAR_WAYBAR_CACHE_DIR:-${XDG_RUNTIME_DIR:-/tmp}}"
+CACHE_FILE="$CACHE_DIR/codexbar-waybar-cache-${UID:-$(id -u)}.json"
+CACHE_RAW="$CACHE_DIR/codexbar-waybar-raw-${UID:-$(id -u)}.json"
+
+json_escape() {
+  jq -Rn --arg s "$1" '$s'
+}
+
+emit_error() {
+  local message="$1"
+  if [[ -f "$CACHE_FILE" ]]; then
+    cat "$CACHE_FILE"
+  else
+    printf '{"text":"󰊠 ?","tooltip":%s,"class":"error"}\n' "$(json_escape "codexbar-waybar: $message")"
+  fi
+}
+
+if [[ ! -r "$FILTER" ]]; then
+  emit_error "missing jq filter: $FILTER"
+  exit 0
+fi
+
+mkdir -p "$CACHE_DIR" 2>/dev/null || true
+
+# Serve from cache if fresh enough.
+if [[ -f "$CACHE_FILE" && -f "$CACHE_RAW" ]]; then
+  age=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
+  if [[ "$age" -lt "$CACHE_MAX_AGE" ]]; then
+    cat "$CACHE_FILE"
+    exit 0
+  fi
+fi
+
+if ! command -v "$CODEXBAR_BIN" >/dev/null 2>&1; then
+  emit_error "codexbar executable not found"
+  exit 0
+fi
+
+json=$("$CODEXBAR_BIN" usage --source "$SOURCE" --provider "$PROVIDER" --format json 2>/dev/null || true)
+
+if [[ -z "$json" || "$json" == "[]" ]]; then
+  emit_error "no data"
+  exit 0
+fi
+
+printf '%s\n' "$json" > "$CACHE_RAW"
+
+if ! rendered=$(printf '%s\n' "$json" | jq -s -c -f "$FILTER" 2>/dev/null); then
+  emit_error "failed to render usage JSON"
+  exit 0
+fi
+
+printf '%s\n' "$rendered" | tee "$CACHE_FILE"
