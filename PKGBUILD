@@ -7,7 +7,7 @@ pkgdesc='Waybar module for CodexBar Codex and Claude usage'
 arch=('x86_64' 'aarch64')
 url='https://github.com/heyoodle/codexbar-waybar'
 license=('MIT')
-depends=('bash' 'coreutils' 'curl' 'gcc-libs' 'glibc' 'jq' 'libxml2-legacy' 'python' 'sqlite' 'waybar')
+depends=('bash' 'coreutils' 'curl' 'gcc-libs' 'glibc' 'jq' 'libxml2-legacy' 'ruby' 'sqlite' 'waybar')
 optdepends=(
   'xdg-terminal-exec: generic terminal launcher for click action'
   'libnotify: notification fallback for click action'

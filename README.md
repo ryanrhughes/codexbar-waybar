@@ -14,7 +14,7 @@ It shows Codex and Claude remaining usage in the bar and renders a rich tooltip 
 
 - Arch Linux / Waybar
 - `jq`
-- Python 3 for the installer/uninstaller helpers
+- Ruby for the installer/uninstaller helpers
 
 The package bundles the upstream CodexBar Linux CLI release from <https://github.com/steipete/codexbar> and installs it as `/usr/bin/codexbar`, so a separate CodexBar or Homebrew install is not required.
 
